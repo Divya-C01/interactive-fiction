@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title> Interractive fiction --- story library </title>
+</head>
+
+<body>
+    <h1>Interractive Fiction--- library</h1>
+    <section id="stories"></section>
+    <form id="create">
+        <label for="title">Story title</label>
+        <input type="text" id="title" name="title" required>
+        <label for="summary">Story Summary</label>
+        <textarea id="summary" name="summary"></textarea>
+        <button type="submit">Create Story</button>
+    </form>
+    <p id="message"></p>
+
+    <script>
+        const form = document.querySelector("#create");
+        const message = document.querySelector("#message");
+
+        form.addEventListener("submit", async function (event) {
+            event.preventDefault();
+
+            const title = document.querySelector("#title").value;
+            const summary = document.querySelector("#summary").value;
+
+            message.textContent = "Creating story...";
+
+            try {
+                const response = await fetch("/api/stories", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ title, summary })
+                });
+                console.log(response.status);
+                if (response.ok) {
+                    await loadStories();
+                    form.reset();
+                    message.textContent = "Story created successfully!";
+                } else {
+                    const result = await response.json();
+                    message.textContent = result.error ?? "Could not create story";
+                };
+            } catch (error) {
+                message.textContent = "Could not connect to the server.";
+                console.error(error);
+            }
+
+            console.log(title, summary);
+            console.log("form submitted");
+
+        });
+
+        async function loadStories() {
+            const response = await fetch("/api/stories");
+            const stories = await response.json()
+
+            const storiesSection = document.querySelector("#stories");
+            storiesSection.textContent = "";
+
+            for (const story of stories) {
+                const paragraph = document.createElement("p");
+                paragraph.textContent = story.title;
+                storiesSection.append(paragraph);
+            };
+            console.log(stories)
+        };
+        loadStories();
+    </script>
+</body>
+
+</html>
