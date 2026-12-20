@@ -20,6 +20,21 @@ model Scene {
     title String
     body String
     isEnding Boolean @default(false)
+
     storyId Int
     story Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+
+    choicesFrom Choice[] @relation("ChoicesFromScene")
+    choicesTo Choice[] @relation("ChoicesToScene")
+}
+
+model Choice {
+    id Int @id @default(autoincrement())
+    text String
+
+    fromSceneId Int
+    toSceneId Int
+
+    fromScene Scene @relation("ChoicesFromScene", fields: [fromSceneId], references: [id], onDelete: Cascade)
+    toScene Scene @relation("ChoicesToScene", fields: [toSceneId], references: [id], onDelete: Cascade)
 }
