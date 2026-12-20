@@ -342,6 +342,125 @@ app.delete("/api/scenes/:id", async function (req, res) {
     }
 });
 
+app.post("/api/scenes/:id/choices", async function (req, res) {
+    const fromSceneId = Number(req.params.id);
+    const { text, toSceneId } = req.body ?? {};
+
+
+    if (!Number.isInteger(fromSceneId) || fromSceneId <= 0 ||
+        !Number.isInteger(toSceneId) || toSceneId <= 0) {
+        return res.status(400).json({
+            error: "Invalid scene ID"
+        });
+    }
+
+    if (typeof text !== "string" || text.trim() === "") {
+        return res.status(400).json({
+            error: "Choice text is required"
+        });
+    }
+
+    try {
+        
+        const fromScene = await prisma.scene.findUnique({
+            where: { id: fromSceneId }
+        });
+
+        const toScene = await prisma.scene.findUnique({
+            where: { id: toSceneId }
+        });
+
+        
+        if (fromScene === null || toScene === null) {
+            return res.status(404).json({
+                error: "Scene not found"
+            });
+        }
+
+        
+        if (fromScene.storyId !== toScene.storyId) {
+            return res.status(400).json({
+                error: "Choices cannot connect different stories"
+            });
+        }
+
+        
+        const createdChoice = await prisma.choice.create({
+            data: {
+                text: text.trim(),
+                fromSceneId,
+                toSceneId
+            }
+        });
+
+        return res.status(201).json(createdChoice);
+
+    } catch (error) {
+        console.error(error);
+
+        return res.status(500).json({
+            error: "Could not create Choice"
+        });
+    }
+});
+
+app.get("/api/scenes/:id/choices", async function (req, res) {
+    const sceneId = Number(req.params.id);
+
+    if (!Number.isInteger(sceneId) || sceneId <= 0) {
+        return res.status(400).json({
+            error: "Invalid scene ID"
+        });
+    }
+
+    const scene = await prisma.scene.findUnique({
+        where: { id: sceneId }
+    });
+
+    if (scene === null) {
+        return res.status(404).json({
+            error: "Scene not found"
+        });
+    }
+
+    const choices = await prisma.choice.findMany({
+        where: { fromSceneId: sceneId }
+    });
+
+    return res.json(choices);
+});
+
+app.delete("/api/choices/:id", async function (req, res) {
+    const choiceId = Number(req.params.id);
+
+    if (!Number.isInteger(choiceId) || choiceId <= 0) {
+        return res.status(400).json({
+            error: "Invalid choice ID"
+        });
+    }
+
+    try {
+        await prisma.choice.delete({
+            where: { id: choiceId }
+        });
+
+        return res.status(204).send();
+
+    } catch (error) {
+        if (error.code === "P2025") {
+            return res.status(404).json({
+                error: "Choice not found"
+            });
+        }
+
+        console.error(error);
+
+        return res.status(500).json({
+            error: "Internal server error"
+        });
+    }
+});
+
 app.listen(3000, function () {
     console.log("Interactive Fiction server running")
 })
