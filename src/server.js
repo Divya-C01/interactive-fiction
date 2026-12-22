@@ -310,7 +310,17 @@ app.delete("/api/scenes/:id", async function (req, res) {
                 error: "Cannot delete a starting Scene"
             });
         }
+        const linkedPlaythroughs = await prisma.playthrough.count({
+            where: {
+                currentSceneId: sceneId
+            }
+        });
 
+        if (linkedPlaythroughs > 0) {
+            return res.status(409).json({
+                error: "Cannot delete a Scene used by a Playthrough"
+            });
+        }
         const linkedChoices = await prisma.choice.count({
             where: {
                 OR: [
@@ -533,6 +543,141 @@ app.patch("/api/stories/:id/start-scene", async function (req, res) {
     } catch (error) {
         console.error(error);
 
+        return res.status(500).json({
+            error: "Internal server error"
+        });
+    }
+});
+
+app.post("/api/stories/:id/playthroughs", async function (req, res) {
+
+    const storyId = Number(req.params.id);
+
+    if (!Number.isInteger(storyId) || storyId <= 0) {
+        return res.status(400).json({
+            error: "Invalid story ID"
+        });
+    }
+
+    try {
+        const story = await prisma.story.findUnique({
+            where: { id: storyId }
+        });
+
+        if (story === null) {
+            return res.status(404).json({
+                error: "Story not found"
+            });
+        }
+
+
+        if (story.startSceneId === null) {
+            return res.status(409).json({
+                error: "Story has no starting Scene"
+            });
+        }
+
+
+        const playthrough = await prisma.playthrough.create({
+            data: {
+                storyId: storyId,
+                currentSceneId: story.startSceneId
+            }
+        });
+
+        return res.status(201).json(playthrough);
+
+    } catch (error) {
+        console.error(error);
+
+        return res.status(500).json({
+            error: "Internal server error"
+        });
+    }
+});
+
+app.post("/api/playthroughs/:id/advance", async function (req, res) {
+    const playthroughId = Number(req.params.id);
+    const { choiceId } = req.body ?? {};
+
+    if (!Number.isInteger(playthroughId) || playthroughId <= 0 ||
+        !Number.isInteger(choiceId) || choiceId <= 0) {
+        return res.status(400).json({
+            error: "Invalid Playthrough or Choice ID"
+        });
+    }
+
+    try {
+        const playthrough = await prisma.playthrough.findUnique({
+            where: { id: playthroughId }
+        });
+
+        const choice = await prisma.choice.findUnique({
+            where: { id: choiceId }
+        });
+
+        if (playthrough === null || choice === null) {
+            return res.status(404).json({
+                error: "Playthrough or Choice not found"
+            });
+        }
+
+        if (playthrough.currentSceneId !== choice.fromSceneId) {
+            return res.status(409).json({
+                error: "illegal move"
+            })
+        }
+
+        const updatedPlaythrough = await prisma.playthrough.update({
+            where: {
+                id: playthroughId
+            },
+
+            data: {
+                currentSceneId: choice.toSceneId
+            }
+        });
+        return res.status(200).json(updatedPlaythrough)
+
+    } catch (error) {
+        console.error(error);
+        return res.status(500).json({
+            error: "Internal server error"
+        });
+    }
+});
+
+app.get("/api/playthroughs/:id", async function (req, res) {
+    const playthroughId = Number(req.params.id);
+
+    if (!Number.isInteger(playthroughId) || playthroughId <= 0) {
+        return res.status(400).json({
+            error: "Invalid Playthrough ID"
+        });
+    }
+
+    try {
+        const playthrough = await prisma.playthrough.findUnique({
+            where: { id: playthroughId },
+            include: {
+                currentScene: {
+                    include: {
+                        choicesFrom: true
+                    }
+                }
+            }
+        });
+
+        if (playthrough === null) {
+            return res.status(404).json({
+                error: "Playthrough not found"
+            });
+        }
+
+        return res.status(200).json(playthrough);
+
+    } catch (error) {
+        console.error(error);
         return res.status(500).json({
             error: "Internal server error"
         });

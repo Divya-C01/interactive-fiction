@@ -17,6 +17,8 @@ model Story {
 
   startSceneId Int?     @unique
   startScene   Scene?   @relation("StoryStartScene", fields: [startSceneId], references: [id], onDelete: SetNull)
+
+  playthroughs Playthrough[] @relation("CurrentStory")
 }
 
 model Scene {
@@ -32,6 +34,8 @@ model Scene {
 
   choicesFrom   Choice[] @relation("ChoicesFromScene")
   choicesTo     Choice[] @relation("ChoicesToScene")
+
+  playthrough Playthrough[] @relation("CurrentScene")
 }
 
 model Choice {
@@ -43,4 +47,13 @@ model Choice {
 
     fromScene Scene @relation("ChoicesFromScene", fields: [fromSceneId], references: [id], onDelete: Cascade)
     toScene Scene @relation("ChoicesToScene", fields: [toSceneId], references: [id], onDelete: Cascade)
+}
+
+model Playthrough {
+    id Int @id @default(autoincrement())
+    storyId Int
+    currentSceneId Int
+
+    story Story @relation("CurrentStory", fields:[storyId], references: [id])
+    currentScene Scene @relation("CurrentScene", fields: [currentSceneId], references: [id], onDelete: Cascade)
 }
