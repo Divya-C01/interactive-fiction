@@ -186,27 +186,27 @@ app.post("/api/stories/:id/scenes", async function (req, res) {
     }
 });
 
-app.get("/api/stories/:id/scenes", async function(req, res){
+app.get("/api/stories/:id/scenes", async function (req, res) {
     const storyId = Number(req.params.id)
 
-    if (!Number.isInteger(storyId) || storyId <= 0 ){
+    if (!Number.isInteger(storyId) || storyId <= 0) {
         return res.status(400).json({
             error: "invalid story id"
         });
     }
 
     const story = await prisma.story.findUnique({
-    where: { id: storyId }
+        where: { id: storyId }
     });
 
-    if (story === null){
+    if (story === null) {
         return res.status(404).json({
             error: "story not found"
         });
     }
 
     const scenes = await prisma.scene.findMany({
-        where: { storyId: storyId}
+        where: { storyId: storyId }
     });
 
     res.json(scenes);
@@ -215,7 +215,7 @@ app.get("/api/stories/:id/scenes", async function(req, res){
 app.patch("/api/scenes/:id", async function (req, res) {
     const sceneId = Number(req.params.id);
 
-    // Check ID
+
     if (!Number.isInteger(sceneId) || sceneId <= 0) {
         return res.status(400).json({
             error: "Invalid scene ID"
@@ -224,7 +224,7 @@ app.patch("/api/scenes/:id", async function (req, res) {
 
     const { title, body, isEnding } = req.body ?? {};
 
-    // Reject empty updates
+
     if (title === undefined &&
         body === undefined &&
         isEnding === undefined) {
@@ -233,7 +233,7 @@ app.patch("/api/scenes/:id", async function (req, res) {
         });
     }
 
-    // Validate title and body if provided
+
     if (title !== undefined &&
         (typeof title !== "string" || title.trim() === "")) {
         return res.status(400).json({
@@ -248,7 +248,7 @@ app.patch("/api/scenes/:id", async function (req, res) {
         });
     }
 
-    // Validate ending status if provided
+
     if (isEnding !== undefined && typeof isEnding !== "boolean") {
         return res.status(400).json({
             error: "isEnding must be a boolean"
@@ -298,6 +298,16 @@ app.delete("/api/scenes/:id", async function (req, res) {
         if (scene === null) {
             return res.status(404).json({
                 error: "Scene not found"
+            });
+        }
+
+        const startingStory = await prisma.story.findUnique({
+            where: { startSceneId: sceneId }
+        });
+
+        if (startingStory !== null) {
+            return res.status(409).json({
+                error: "Cannot delete a starting Scene"
             });
         }
 
@@ -361,7 +371,7 @@ app.post("/api/scenes/:id/choices", async function (req, res) {
     }
 
     try {
-        
+
         const fromScene = await prisma.scene.findUnique({
             where: { id: fromSceneId }
         });
@@ -370,21 +380,21 @@ app.post("/api/scenes/:id/choices", async function (req, res) {
             where: { id: toSceneId }
         });
 
-        
+
         if (fromScene === null || toScene === null) {
             return res.status(404).json({
                 error: "Scene not found"
             });
         }
 
-        
+
         if (fromScene.storyId !== toScene.storyId) {
             return res.status(400).json({
                 error: "Choices cannot connect different stories"
             });
         }
 
-        
+
         const createdChoice = await prisma.choice.create({
             data: {
                 text: text.trim(),
@@ -453,6 +463,74 @@ app.delete("/api/choices/:id", async function (req, res) {
             });
         }
 
+        console.error(error);
+
+        return res.status(500).json({
+            error: "Internal server error"
+        });
+    }
+});
+
+app.patch("/api/stories/:id/start-scene", async function (req, res) {
+
+    const storyId = Number(req.params.id);
+    const { sceneId } = req.body ?? {};
+
+    if (!Number.isInteger(storyId) || storyId <= 0) {
+        return res.status(400).json({
+            error: "Invalid story id"
+        })
+    };
+
+    if (sceneId !== null &&
+        (!Number.isInteger(sceneId) || sceneId <= 0)) {
+        return res.status(400).json({
+            error: "Invalid scene ID"
+        });
+    };
+
+    try {
+        const story = await prisma.story.findUnique({
+            where: { id: storyId }
+        });
+
+        if (story === null) {
+            return res.status(404).json({
+                error: "story not found"
+            });
+        }
+        if (sceneId !== null) {
+
+            const startScene = await prisma.scene.findUnique({
+                where: { id: sceneId }
+            });
+
+            if (startScene === null) {
+                return res.status(404).json({
+                    error: "scene not found"
+                });
+            }
+
+            if (startScene.storyId !== storyId) {
+                return res.status(400).json({
+                    error: "Scene doesn't belong to this Story"
+                });
+            }
+
+        }
+
+        const updatedStory = await prisma.story.update({
+            where: {
+                id: storyId
+            },
+            data: {
+                startSceneId: sceneId
+            }
+        });
+
+        return res.status(200).json(updatedStory);
+
+    } catch (error) {
         console.error(error);
 
         return res.status(500).json({
