@@ -1,6 +1,10 @@
 import express from "express";
+import { pathToFileURL } from "node:url";
+import { validateStory } from "./validation.js";
 import { prisma } from "./db.js";
 
+
+const themes = ["darkness", "enchantment", "odyssey", "everyday", "beyond", "enigma"];
 
 const app = express();
 app.use(express.json());
@@ -61,7 +65,7 @@ app.get("/api/stories", async function (req, res) {
 });
 
 app.post("/api/stories", async function (req, res) {
-    const { title, summary } = req.body ?? {};
+    const { title, summary, theme = "everyday" } = req.body ?? {};
     if (typeof title !== "string" || title.trim() === "") {
         return res.status(400).json({
             error: "A story title is required"
@@ -71,10 +75,14 @@ app.post("/api/stories", async function (req, res) {
             error: "Summary must be text"
         });
     }
+    if (!themes.includes(theme)) {
+        return res.status(400).json({ error: "Invalid story theme" });
+    }
     const createdStory = await prisma.story.create({
         data: {
             title: title.trim(),
-            summary: summary
+            summary: summary,
+            theme
         }
     });
     res.status(201).json(createdStory);
@@ -111,9 +119,9 @@ app.patch("/api/stories/:id", async function (req, res) {
         });
     };
 
-    const { title, summary } = req.body ?? {};
+    const { title, summary, theme } = req.body ?? {};
 
-    if (title === undefined && summary === undefined) {
+    if (title === undefined && summary === undefined && theme === undefined) {
         return res.status(400).json({
             error: "No fields to update"
         });
@@ -129,11 +137,15 @@ app.patch("/api/stories/:id", async function (req, res) {
             error: "Summary must be text"
         });
     };
+    if (theme !== undefined && !themes.includes(theme)) {
+        return res.status(400).json({ error: "Invalid story theme" });
+    }
     const updatedStory = await prisma.story.update({
         where: { id: id },
         data: {
             title: title === undefined ? undefined : title.trim(),
-            summary: summary
+            summary: summary,
+            theme
         }
     });
     res.json(updatedStory)
@@ -605,6 +617,7 @@ app.get("/api/playthroughs/:id", async function (req, res) {
     const playthrough = await prisma.playthrough.findUnique({
         where: { id: playthroughId },
         include: {
+            story: { select: { title: true, theme: true } },
             currentScene: {
                 include: {
                     choicesFrom: true
@@ -642,39 +655,7 @@ app.post("/api/stories/:id/publish", async function (req, res) {
         return res.status(404).json({ error: "Story not found" });
     }
 
-    const scenesById = new Map(story.scenes.map(scene => [scene.id, scene]));
-    const missingStart = story.startSceneId === null || !scenesById.has(story.startSceneId);
-    const visited = new Set();
-    const toVisit = missingStart ? [] : [story.startSceneId];
-
-    while (toVisit.length > 0) {
-        const sceneId = toVisit.pop();
-
-        if (visited.has(sceneId)) {
-            continue;
-        }
-
-        const scene = scenesById.get(sceneId);
-        visited.add(sceneId);
-
-        for (const choice of scene.choicesFrom) {
-            if (scenesById.has(choice.toSceneId) && !visited.has(choice.toSceneId)) {
-                toVisit.push(choice.toSceneId);
-            }
-        }
-    }
-
-    const unreachable = story.scenes
-        .filter(scene => !visited.has(scene.id))
-        .map(scene => ({ id: scene.id, title: scene.title }));
-
-    const deadEnds = story.scenes
-        .filter(scene => !scene.isEnding && scene.choicesFrom.length === 0)
-        .map(scene => ({ id: scene.id, title: scene.title }));
-
-    const invalidChoices = story.scenes.flatMap(scene => scene.choicesFrom)
-        .filter(choice => !scenesById.has(choice.toSceneId))
-        .map(choice => ({ id: choice.id, toSceneId: choice.toSceneId }));
+    const { missingStart, unreachable, deadEnds, invalidChoices } = validateStory(story);
 
     if (missingStart || unreachable.length > 0 || deadEnds.length > 0 || invalidChoices.length > 0) {
         return res.status(409).json({
@@ -724,7 +705,10 @@ app.use(function (error, req, res, next) {
     return res.status(500).json({ error: "Internal server error" });
 });
 
-app.listen(3000, function () {
-    console.log("Interactive Fiction server running")
-})
+export { app };
 
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    app.listen(3000, function () {
+        console.log("Interactive Fiction server running");
+    });
+}

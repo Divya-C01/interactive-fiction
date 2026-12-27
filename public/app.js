@@ -5,6 +5,28 @@ let libraryFilter = '';
 let totalStories = 0;
 let navigationId = 0;
 
+const themes = [
+    { id: 'darkness', name: 'Darkness', genre: 'Horror & supernatural', symbol: '✦' },
+    { id: 'enchantment', name: 'Enchantment', genre: 'Magic & fantasy', symbol: '✧' },
+    { id: 'odyssey', name: 'Odyssey', genre: 'Adventure & survival', symbol: '✳' },
+    { id: 'everyday', name: 'Everyday', genre: 'Life & romance', symbol: '❋' },
+    { id: 'beyond', name: 'Beyond', genre: 'Science fiction', symbol: '✶' },
+    { id: 'enigma', name: 'Enigma', genre: 'Mystery & crime', symbol: '◆' }
+];
+
+function getTheme(id) {
+    return themes.find(theme => theme.id === id) || themes.find(theme => theme.id === 'everyday');
+}
+
+function themePicker(value = 'everyday') {
+    const selected = getTheme(value).id;
+    return `<fieldset class="theme-picker"><legend>Choose an atmosphere</legend><div class="theme-options">${themes.map(theme => `
+        <label class="theme-option">
+            <input type="radio" name="theme" value="${theme.id}" ${theme.id === selected ? 'checked' : ''} required>
+            <span class="theme-card"><img src="/themes/${theme.id}.webp" alt="" loading="lazy"><span class="theme-card-text"><strong>${theme.name}</strong><small>${theme.genre}</small></span></span>
+        </label>`).join('')}</div></fieldset>`;
+}
+
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -88,9 +110,10 @@ function viewError(error) {
 }
 
 async function showLibrary(token) {
-    app.innerHTML = `${sectionHeading('Story library', 'Every story begins somewhere', 'Choose an adventure to play, or create one of your own.')}
-        <div class="layout">
+    app.innerHTML = `${sectionHeading('The reading room / 01', 'Stories worth getting lost in.', 'Read an adventure, follow its paths, or write a world of your own.')}
+        <div class="layout library-layout">
             <section>
+                <div class="shelf-heading"><h2>On the shelf</h2><span class="muted">The collection</span></div>
                 <form id="search-stories" class="panel soft row">
                     <input aria-label="Search titles" name="q" placeholder="Search stories" value="${escapeHtml(librarySearch)}" style="flex:1;min-width:160px">
                     <select aria-label="Publication status" name="published" style="width:auto"><option value="" ${libraryFilter === '' ? 'selected' : ''}>All stories</option><option value="true" ${libraryFilter === 'true' ? 'selected' : ''}>Published</option><option value="false" ${libraryFilter === 'false' ? 'selected' : ''}>Drafts</option></select>
@@ -99,11 +122,13 @@ async function showLibrary(token) {
                 <div id="stories" class="grid"><p class="loading">Loading stories…</p></div>
                 <div id="pagination" class="row actions"></div>
             </section>
-            <aside class="panel">
-                <h2>Create a Story</h2>
+            <aside class="panel writing-desk">
+                <span class="eyebrow">The writing desk</span>
+                <h2>Start a new story.</h2><p class="muted">A title, a premise, and a world to explore.</p>
                 <form id="new-story">
                     <div class="field"><label for="story-title">Title</label><input id="story-title" name="title" required maxlength="120" placeholder="A story title"></div>
                     <div class="field"><label for="story-summary">Summary</label><textarea id="story-summary" name="summary" placeholder="What is the story about?"></textarea></div>
+                    ${themePicker()}
                     <button type="submit">Create Story</button>
                 </form>
                 <div id="notice" role="status" aria-live="polite"></div>
@@ -119,7 +144,7 @@ async function showLibrary(token) {
         try {
             const story = await request('/api/stories', {
                 method: 'POST',
-                body: JSON.stringify({ title: form.elements.title.value, summary: form.elements.summary.value })
+                body: JSON.stringify({ title: form.elements.title.value, summary: form.elements.summary.value, theme: form.elements.theme.value })
             });
             location.hash = `#story/${story.id}`;
         } catch (error) {
@@ -146,9 +171,7 @@ async function showLibrary(token) {
     const stories = await request(`/api/stories?${q}`);
     if (token !== navigationId) return;
     document.querySelector('#stories').innerHTML = stories.length
-        ? stories.map(story => `<article class="story-card"><div><div class="row between"><span class="tag ${story.published ? '' : 'draft'}">${story.published ? 'Published' : 'Draft'}</span><span class="muted">#${story.id}</span></div>
-             <h2>${escapeHtml(story.title)}</h2><p class="muted">${escapeHtml(story.summary || 'A story waiting to be written.')}</p></div>
-             <div class="row"><button data-play="${story.id}">Play</button><a class="button secondary" href="#story/${story.id}">Edit</a></div></article>`).join('')
+        ? stories.map(story => `<article class="story-card"><div class="book-cover genre-${getTheme(story.theme).id}"><div class="book-top"><span>Folio / ${String(story.id).padStart(2, '0')}</span><span class="book-symbol" aria-hidden="true">${getTheme(story.theme).symbol}</span></div><h2>${escapeHtml(story.title)}</h2><span class="book-bottom">${getTheme(story.theme).name} / Interactive fiction</span></div><div class="book-info"><div class="row between"><span class="tag ${story.published ? '' : 'draft'}">${story.published ? 'Published' : 'Draft'}</span></div><p class="muted">${escapeHtml(story.summary || 'A story waiting to be written.')}</p><div class="row"><button data-play="${story.id}">${story.published ? 'Read story' : 'Preview'}</button><a class="button secondary" href="#story/${story.id}">Edit</a></div></div></article>`).join('')
         : '<p class="empty">No stories found. Create your first story using the form.</p>';
     document.querySelectorAll('[data-play]').forEach(button => button.addEventListener('click', () => startPlay(Number(button.dataset.play), button)));
 
@@ -201,6 +224,7 @@ async function showStory(id, token) {
                 <div class="panel"><h2>Story details</h2><form id="edit-story">
                     <div class="field"><label for="edit-title">Title</label><input id="edit-title" name="title" required value="${escapeHtml(story.title)}"></div>
                     <div class="field"><label for="edit-summary">Summary</label><textarea id="edit-summary" name="summary">${escapeHtml(story.summary || '')}</textarea></div>
+                    ${themePicker(story.theme)}
                     <div class="row"><button class="secondary">Save details</button><button type="button" class="danger" id="delete-story">Delete Story</button></div></form></div>
                 <div class="panel"><h2>Starting Scene</h2><form id="start-scene">
                     <div class="field"><label for="start-scene-select">Where should the player begin?</label><select id="start-scene-select" name="sceneId" required ${scenes.length ? '' : 'disabled'}><option value="">Select a Scene</option>${sceneOptions}</select></div>
@@ -228,7 +252,7 @@ async function showStory(id, token) {
         button.disabled = true;
         notice('Saving Story…');
         try {
-            await request(`/api/stories/${id}`, { method: 'PATCH', body: JSON.stringify({ title: form.elements.title.value, summary: form.elements.summary.value }) });
+            await request(`/api/stories/${id}`, { method: 'PATCH', body: JSON.stringify({ title: form.elements.title.value, summary: form.elements.summary.value, theme: form.elements.theme.value }) });
             await showStory(id, ++navigationId);
             notice('Story saved.', 'success');
         } catch (error) { showError(error); }
@@ -310,7 +334,7 @@ async function showScene(id, token) {
             </div>
         </section><aside><div class="panel"><h2>Add a Choice</h2><form id="new-choice">
             <div class="field"><label for="choice-text">Choice text</label><input id="choice-text" name="text" placeholder="Open the door" required></div>
-            <div class="field"><label for="choice-target">Destination Scene</label><select id="choice-target" name="toSceneId" required>${options}</select></div>
+            <div class="field"><label for="choice-target">Destination Scene</label><select id="choice-target" name="toSceneId" required><option value="" disabled selected>Choose a destination…</option>${options}</select></div>
             <button ${scenes.length ? '' : 'disabled'}>Add Choice</button>
         </form></div></aside></div>`;
 
@@ -364,16 +388,17 @@ async function showPlay(id, token) {
     const play = await request(`/api/playthroughs/${id}`);
     if (token !== navigationId) return;
     const scene = play.currentScene;
+    const theme = getTheme(play.story?.theme);
+    document.body.dataset.playerTheme = theme.id;
     const choices = scene.choicesFrom || [];
-    app.innerHTML = `${sectionHeading('Now playing', 'Your choices shape the ending')}
-        <div class="row between"><a class="button secondary" href="#library">← Library</a><span class="muted">Story #${play.storyId} · Playthrough #${play.id}</span></div>
+    app.innerHTML = `<div class="player-nav row between"><a class="button secondary" href="#library">← Library</a><span class="player-meta">${escapeHtml(play.story?.title || 'Interactive story')} <span aria-hidden="true">·</span> ${theme.name}</span></div>
         <div id="notice" role="status" aria-live="polite"></div>
-        <article class="play-scene"><div class="eyebrow">${scene.isEnding ? 'The end' : 'The story continues'}</div><h1>${escapeHtml(scene.title)}</h1>
+        <article class="play-scene"><div class="eyebrow chapter-label">${scene.isEnding ? 'The end' : 'The story continues'}</div><div class="chapter-ornament" aria-hidden="true">${theme.symbol}</div><h1>${escapeHtml(scene.title)}</h1>
         <p class="prose">${escapeHtml(scene.body)}</p><hr class="divider">
         ${scene.isEnding ? '<p class="tag ending">You have reached an ending</p>' : ''}
         <div id="play-choices">${choices.map(choice => `<button class="choice-button" data-advance="${choice.id}"><span>${escapeHtml(choice.text)}</span><span aria-hidden="true">→</span></button>`).join('')}</div>
         ${!choices.length && !scene.isEnding ? '<p class="muted">There are no Choices from this Scene yet.</p>' : ''}
-        <div class="row actions"><button class="secondary" id="restart">Start over</button><a class="button secondary" href="#story/${play.storyId}">Edit Story</a></div></article>`;
+        <div class="row actions"><button class="secondary" id="restart">Start over</button><a class="button secondary" href="#story/${play.storyId}">Edit Story</a></div></article><p class="player-session">Playthrough ${play.id} · Your progress is saved</p>`;
 
     document.querySelectorAll('[data-advance]').forEach(button => button.addEventListener('click', async () => {
         document.querySelectorAll('[data-advance]').forEach(b => b.disabled = true);
@@ -391,6 +416,7 @@ async function showPlay(id, token) {
 
 async function render() {
     const token = ++navigationId;
+    delete document.body.dataset.playerTheme;
     const route = location.hash.replace(/^#/, '') || 'library';
     const [page, idText] = route.split('/');
     const id = Number(idText);

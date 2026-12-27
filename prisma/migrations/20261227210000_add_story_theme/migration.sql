@@ -1,0 +1,1 @@
+ALTER TABLE "Story" ADD COLUMN "theme" TEXT NOT NULL DEFAULT 'everyday';
