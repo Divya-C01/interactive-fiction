@@ -684,6 +684,81 @@ app.get("/api/playthroughs/:id", async function (req, res) {
     }
 });
 
+app.post("/api/stories/:id/publish", async function (req, res) {
+    const storyId = Number(req.params.id);
+
+    if (!Number.isInteger(storyId) || storyId <= 0) {
+        return res.status(400).json({ error: "Invalid story ID" });
+    }
+
+    try {
+        const story = await prisma.story.findUnique({
+            where: { id: storyId },
+            include: {
+                scenes: {
+                    include: { choicesFrom: true }
+                }
+            }
+        });
+
+        if (story === null) {
+            return res.status(404).json({ error: "Story not found" });
+        }
+
+        const scenesById = new Map(story.scenes.map(scene => [scene.id, scene]));
+        const missingStart = story.startSceneId === null || !scenesById.has(story.startSceneId);
+        const visited = new Set();
+        const toVisit = missingStart ? [] : [story.startSceneId];
+
+        while (toVisit.length > 0) {
+            const sceneId = toVisit.pop();
+
+            if (visited.has(sceneId)) {
+                continue;
+            }
+
+            const scene = scenesById.get(sceneId);
+            visited.add(sceneId);
+
+            for (const choice of scene.choicesFrom) {
+                if (scenesById.has(choice.toSceneId) && !visited.has(choice.toSceneId)) {
+                    toVisit.push(choice.toSceneId);
+                }
+            }
+        }
+
+        const unreachable = story.scenes
+            .filter(scene => !visited.has(scene.id))
+            .map(scene => ({ id: scene.id, title: scene.title }));
+
+        const deadEnds = story.scenes
+            .filter(scene => !scene.isEnding && scene.choicesFrom.length === 0)
+            .map(scene => ({ id: scene.id, title: scene.title }));
+
+        const invalidChoices = story.scenes.flatMap(scene => scene.choicesFrom)
+            .filter(choice => !scenesById.has(choice.toSceneId))
+            .map(choice => ({ id: choice.id, toSceneId: choice.toSceneId }));
+
+        if (missingStart || unreachable.length > 0 || deadEnds.length > 0 || invalidChoices.length > 0) {
+            return res.status(409).json({
+                error: "Story cannot be published",
+                details: { missingStart, unreachable, deadEnds, invalidChoices }
+            });
+        }
+
+        const publishedStory = await prisma.story.update({
+            where: { id: storyId },
+            data: { published: true }
+        });
+
+        return res.status(200).json(publishedStory);
+
+    } catch (error) {
+        console.error(error);
+        return res.status(500).json({ error: "Internal server error" });
+    }
+});
+
 app.listen(3000, function () {
     console.log("Interactive Fiction server running")
 })
