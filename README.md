@@ -20,7 +20,7 @@ Open <http://localhost:3000>. Setup generates the Prisma client, applies six mig
 
 To run the tests: `npm test` (after setup).
 
-**Video demonstration:** [Add YouTube URL before submission.]
+**Video demonstration:** (https://youtu.be/iwUgoUtCnjs)
 
 ## Backend: three essential rules
 
@@ -59,7 +59,7 @@ The library, story editor, scene editor and player also support six selectable g
 
 ## Development and contributions
 
-**Divya Chaudhary:** My primary learning and development focus was backend programming, particularly database relationships, Prisma queries, Express routes, HTTP responses and server-side validation. The backend was developed incrementally with AI-assisted guidance for learning new concepts, debugging and implementation support, followed by local testing and Git commits. AI was used extensively for frontend development, UI/UX, visual assets and assistance with automated testing and story content. I performed local integration and functional verification.
+**Divya Chaudhary:** My primary learning and development focus was backend programming, particularly database relationships, Prisma queries, Express routes, HTTP responses and server-side validation. The backend was developed incrementally while occasionally AI-assisted support and amost constant guidance for learning new concepts, debugging and implementation support, followed by local testing and Git commits. AI was used extensively for frontend development, UI/UX, visual assets and assistance with automated testing and story content. I performed local integration and functional verification.
 
 ## Known limitations
 
